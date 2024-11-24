@@ -51,7 +51,7 @@ This app integrates **ERPNext** with the **ZATCA (Zakat, Tax and Customs Authori
 
 1. **Set Up API Credentials**:
    - Go to **ClearTax Settings** in ERPNext.
-   - Enter your ClearTax API key, secret, and endpoint.
+   - Enter your ClearTax Auth Token and Device ID.
 
 2. **Enable Integration**:
    - Toggle the "Enable ZATCA Integration" option in settings.
