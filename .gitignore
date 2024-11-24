@@ -1,0 +1,7 @@
+.DS_Store
+*.pyc
+*.egg-info
+*.swp
+tags
+zatca_with_cleartax/docs/current
+node_modules/

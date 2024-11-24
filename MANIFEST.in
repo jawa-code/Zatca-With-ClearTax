@@ -1,0 +1,18 @@
+include MANIFEST.in
+include requirements.txt
+include *.json
+include *.md
+include *.py
+include *.txt
+recursive-include zatca_with_cleartax *.css
+recursive-include zatca_with_cleartax *.csv
+recursive-include zatca_with_cleartax *.html
+recursive-include zatca_with_cleartax *.ico
+recursive-include zatca_with_cleartax *.js
+recursive-include zatca_with_cleartax *.json
+recursive-include zatca_with_cleartax *.md
+recursive-include zatca_with_cleartax *.png
+recursive-include zatca_with_cleartax *.py
+recursive-include zatca_with_cleartax *.svg
+recursive-include zatca_with_cleartax *.txt
+recursive-exclude zatca_with_cleartax *.pyc
