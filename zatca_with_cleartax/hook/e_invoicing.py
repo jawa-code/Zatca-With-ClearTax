@@ -50,7 +50,7 @@ def post_invoice(sales_invoice=None, jawacat_settings=None):
 
                 if response.get("InvoiceStatus") in ["REPORTED","CLEARED"]:
                     add_qr_code(sales_invoice,response.get("QRCode"))
-                    if response.get("InvoiceStatus") == "CLEARED":
+                    if response.get("InvoiceXml"):
                         add_xml(sales_invoice,response.get("InvoiceXml"))
                 else:
                     frappe.log_error(message=str(msg),title="Error aginst {}".format(sales_invoice))
@@ -391,7 +391,7 @@ def send_request(api_url, payload={}, headers=None,sales_invoice=None):
         frappe.db.set_value("Sales Invoice",sales_invoice, "errors", "Something wrong with Zatca Server Please retry after sometime.")
         res=str(frappe.get_traceback())
         
-    integeration_log = frappe.new_doc("Zatca Integration Logs")
+    integeration_log = frappe.new_doc("ClearTax Integration Logs")
     integeration_log.api_url = api_url
     integeration_log.reference_entry  = sales_invoice
     integeration_log.request = str(payload)
