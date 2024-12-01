@@ -1,0 +1,491 @@
+import io
+import os
+from base64 import b64encode,b64decode
+import frappe
+from pyqrcode import create as qr_create
+from frappe.utils.file_manager import save_file
+
+@frappe.whitelist()
+def send(invoice=None):
+    return post_invoice(sales_invoice = invoice)
+
+def sync(doc,method=None):
+    if frappe.db.get_value("ClearTax Settings",{"company":doc.get("company")},"auto_sync"):
+        jawacat_settings = frappe.get_doc("ClearTax Settings",{"company":doc.get("company")})
+        if not jawacat_settings.get("auto_sync"):
+            return
+
+        return post_invoice(sales_invoice = doc.get("name"),jawacat_settings=jawacat_settings)
+
+
+def post_invoice(sales_invoice=None, jawacat_settings=None):
+    """
+    This method used to send invoice to zatca for e-invocing and saved saved response accordingly.
+    """
+    if frappe.db.exists("Sales Invoice",sales_invoice):
+
+        # Ignore invoices related to musanned contracts
+        try:
+            doc = frappe.get_doc("Sales Invoice",sales_invoice)
+            if not jawacat_settings:
+                jawacat_settings = frappe.get_doc("ClearTax Settings",{"company":doc.get("company")})
+            if not jawacat_settings.get("e_invoice_enabled"):
+                return
+            headers = {
+                'x-cleartax-auth-token': jawacat_settings.get("auth_token_prod") if jawacat_settings.get("sync_type") == "Production" else jawacat_settings.get("auth_token"),
+                'Content-Type': 'application/json'
+            }
+            api_url = "https://api-sandbox.cleartax.com/middle-east/ksa/einvoicing/v2/einvoices/generate"
+            if jawacat_settings.get("sync_type") == "Production":
+                api_url = "https://api.cleartax.com/middle-east/ksa/einvoicing/v2/einvoices/generate"
+
+            # Return of invoice is related to musanned contracts
+            headers["vat"] = frappe.db.get_value("Company",doc.get("company"),"tax_id")
+            payload = format_request(invoice=doc,jawacat_settings=jawacat_settings,vat_id=headers["vat"])
+            response = send_request(api_url=api_url,headers=headers,payload=payload, sales_invoice=sales_invoice)
+            if response:
+                frappe.db.set_value("Sales Invoice",sales_invoice,"e_invoice_status",response.get("InvoiceStatus"))
+
+                msg = add_warnings_errors(sales_invoice=sales_invoice, warnings=response.get("WarningList"), errors=response.get("ErrorList"))
+
+                if response.get("InvoiceStatus") in ["REPORTED","CLEARED"]:
+                    add_qr_code(sales_invoice,response.get("QRCode"))
+                    if response.get("InvoiceStatus") == "CLEARED":
+                        add_xml(sales_invoice,response.get("InvoiceXml"))
+                else:
+                    frappe.log_error(message=str(msg),title="Error aginst {}".format(sales_invoice))
+                    frappe.db.commit()
+            frappe.db.commit()
+        except Exception as e:
+            frappe.log_error(message=str(frappe.get_traceback()),title="Error while generating e-invoice")
+            frappe.throw("Error while syncing e-invoice please check error logs.")
+
+
+def format_request(invoice, jawacat_settings=None,vat_id=None):
+    customer_details = frappe.db.get_value("Customer",invoice.get("customer"),["cr","tax_id","customer_type"],as_dict=True)
+    company_details = frappe.db.get_value("Company",invoice.get("company"),["company_name_in_arabic","crn"],as_dict=True)
+    address = frappe._dict({})
+    company_address = frappe._dict({})
+    if invoice.get("customer_address"):
+        address = frappe.get_doc("Address",invoice.get("customer_address"))
+    if invoice.get("company_address"):
+        company_address = frappe.get_doc("Address",invoice.get("company_address"))
+
+    vat_codes = get_account_heads(jawacat_settings)
+    b2c = True if customer_details.get("customer_type") == "Individual" else False
+    response = frappe._dict(
+        {
+            "DeviceId": jawacat_settings.get("device_id_prod") if jawacat_settings.get("sync_type") == "Production" else jawacat_settings.get("device_id"),
+            "EInvoice": {
+                "ProfileID": "reporting:1.0",
+                "ID": { 
+                    "en": invoice.get("name"),
+                    "ar": None
+                },
+                "InvoiceTypeCode": {
+                    "name": "0200000" if b2c else "0100000",
+                    "value": "381" if invoice.get("is_return") else "388"
+                },
+                "IssueDate": frappe.utils.format_date(invoice.get("posting_date"),"yyyy-mm-dd"),
+                "IssueTime": frappe.utils.format_time(invoice.get("posting_time") or "01:00:00","HH:mm:ss") or frappe.utils.format_time("01:00:00","HH:mm:ss"),
+                "DocumentCurrencyCode": "SAR",
+                "TaxCurrencyCode": "SAR",
+                "Delivery": [
+                {
+                    "ActualDeliveryDate": frappe.utils.format_date(invoice.get("due_date"),"yyyy-mm-dd")
+                }
+                ],
+                "BillingReference": [{"InvoiceDocumentReference": {"ID": {"ar": None, "en": row.get("reference_name")}}} for row in invoice.get("outstanding")] if invoice.get("is_return") else None ,
+                "OrderReference": { 
+                    "ID": {
+                        "ar": invoice.get("name") or invoice.get("name") or None,
+                        "en": None
+                    }
+                },
+                "AccountingSupplierParty": {
+                    "Party": {
+                        "PartyLegalEntity": {
+                            "RegistrationName": {
+                                "en": invoice.get("company"),
+                                "ar": company_details.get("company_name_in_arabic") or ""
+                            }
+                        },
+                        "PartyTaxScheme": {
+                            "CompanyID": vat_id,
+                            "TaxScheme": {
+                                "ID": "VAT"
+                            }
+                        },
+                        "PartyIdentification": {
+                            "ID": {
+                                "schemeID": "CRN",
+                                "value": company_details.get("crn") or ""
+                            }
+                        },
+                        "PostalAddress": {
+                            "StreetName": {
+                                "en": company_address.get("street_name") or "",
+                                "ar": company_address.get("street_name_in_arabic") or ""
+                            },
+                            "AdditionalStreetName": {
+                                "en": company_address.get("additional_street_name") or "",
+                                "ar": company_address.get("additional_street_name_in_arabic") or ""
+                            },
+                            "BuildingNumber": {
+                                "en": company_address.get("building_number") or "",
+                                "ar": None
+                            },
+                            "PlotIdentification": {
+                                "en": company_address.get("additional_no") or "",
+                                "ar": None
+                            },
+                            "CityName": {
+                                "en": company_address.get("city") or "",
+                                "ar": ""
+                            },
+                            "CitySubdivisionName": {
+                                "en": company_address.get("district") or "",
+                                "ar": company_address.get("district_in_arabic") or "",
+                            },
+                            "PostalZone": company_address.get("pincode") or "",
+                            "CountrySubentity": {
+                                "en": company_address.get("state") or "",
+                                "ar": company_address.get("state_arabic") or "",
+                            },
+                            "Country": {
+                                "IdentificationCode": "SA"
+                            }
+                        }
+                    }
+                },
+                "AccountingCustomerParty": {
+                    "Party": {
+                        "PartyLegalEntity": {
+                            "RegistrationName": {
+                                "en": invoice.get("customer_f_name") or "",
+                                "ar": invoice.get("customer_name_in_arabic") or None
+                            }
+                        },
+                        "PartyTaxScheme": {
+                            "CompanyID": customer_details.get("tax_id") if not b2c else  None,
+                            "TaxScheme": {
+                                "ID": "VAT"
+                            }
+                        },
+                        "PartyIdentification": {
+                            "ID": {
+                                "schemeID": "CRN",
+                                "value": customer_details.get("cr") if not b2c else None
+                            }
+                        },
+                        "PostalAddress":None
+                    }
+                },
+                "InvoiceLine": [],
+                "TaxTotal": [],
+                "LegalMonetaryTotal": {
+                    "LineExtensionAmount": {
+                        "currencyID": "SAR",
+                        "value": abs(invoice.get("net_total"))
+                    },
+                    "AllowanceTotalAmount": {
+                        "currencyID": "SAR",
+                        "value": 0
+                    },
+                    "TaxExclusiveAmount": {
+                        "currencyID": "SAR",
+                        "value": abs(invoice.get("net_total"))
+                    },
+                    "TaxInclusiveAmount": {
+                        "currencyID": "SAR",
+                        "value": abs(invoice.get("grand_total")) + abs(invoice.get("rounding_adjustment"))
+                    },
+                    "PayableAmount": {
+                        "currencyID": "SAR",
+                        "value": abs(invoice.get("grand_total")) + abs(invoice.get("rounding_adjustment"))
+                    }
+                },
+                "PaymentMeans": [{
+                        "PaymentMeansCode": "42"
+                }]
+            },
+            "CustomFields": None
+        })
+    z_vat_amount = 0
+    s_vat_amount = 0
+    for item in invoice.get("items"):
+        response["EInvoice"]["InvoiceLine"].append(frappe._dict({
+            "ID": item.get("idx"),
+            "Item": {
+                "Name": {
+                    "en": item.get("item_name") or None,
+                    "ar": item.get("arabic_name_") or None
+                },
+                "ClassifiedTaxCategory": {
+                    "ID": str(vat_codes.get(item.get("item_tax_template")) or "S").replace("Z", "O").replace("E", "O"),
+                    "Percent": abs(item.get("tax_rate")) or 0,
+                    "TaxScheme": {
+                        "ID": "VAT"
+                    }   
+                }
+            },
+            "Price": {
+                "PriceAmount": {
+                    "currencyID": "SAR",
+                    "value": abs(item.get("rate")) or 0
+                }
+            },
+            "InvoicedQuantity": {
+                "value": abs(item.get("qty")) or 1
+            },
+            "AllowanceCharge": [{
+                "ChargeIndicator": "false",
+                "Amount": {
+                    "currencyID": "SAR",
+                    "value": round(abs(item.get("amount")) - abs(item.get("net_amount")),2)
+                },
+                "AllowanceChargeReason": {
+                    "ar": "خصم",
+                    "en": "Discount"
+                },
+                "AllowanceChargeReasonCode": None
+            }],
+            "LineExtensionAmount": {
+                "currencyID": "SAR",
+                "value": abs(item.get("net_amount")) or 0
+            },
+            "TaxTotal": {
+                "TaxAmount": {
+                    "currencyID": "SAR",
+                    "value": abs(item.get("tax_amount"))
+                },
+                "RoundingAmount": {
+                    "currencyID": "SAR",
+                    "value": abs(item.get("total_amount"))
+
+                }
+            }
+        }))
+        if abs(item.get("tax_amount")) > 0:
+            s_vat_amount += abs(item.get("net_amount"))
+        else:
+            z_vat_amount += abs(item.get("net_amount"))
+            
+    t_tax = 0
+    z_vat_set=False
+    if invoice.get("taxes"):
+        response["EInvoice"]["TaxTotal"] = [frappe._dict({"TaxSubtotal":[],"TaxAmount":{}})]
+    for tax in invoice.get("taxes"):
+        t_tax += abs(tax.get("base_tax_amount_after_discount_amount"))
+        tax_sub_total = frappe._dict({})
+        if not z_vat_set or str(vat_codes.get(tax.get("account_head"))) == "S":
+            tax_sub_total = frappe._dict({
+                "TaxCategory": {
+                    "ID": str(vat_codes.get(tax.get("account_head")) or "S").replace("Z", "O").replace("E", "O"),
+                    "TaxScheme": {
+                        "ID": "VAT"
+                    }
+                },
+                "TaxAmount": {
+                    "currencyID": "SAR",
+                    "value": abs(tax.get("base_tax_amount_after_discount_amount"))
+                },
+                "TaxableAmount": {
+                    "currencyID": "SAR",
+                    "value": s_vat_amount
+                }
+            })
+        if str(vat_codes.get(tax.get("account_head")) or "S").replace("Z", "O").replace("E", "O") == "O" and not z_vat_set:
+            tax_sub_total ={
+                "TaxableAmount": {
+                    "currencyID": "SAR",
+                    "value": z_vat_amount
+                },
+                "TaxAmount": {
+                    "currencyID": "SAR",
+                    "value": "0"
+                },
+                "TaxCategory": {
+                    "ID": str(vat_codes.get(tax.get("account_head")) or "S").replace("Z", "O").replace("E", "O"),
+                    "Percent": "0.00",
+                    "TaxScheme": {
+                        "ID": "VAT"
+                    },
+                    "TaxExemptionReasonCode": "VATEX-SA-OOS",
+                    "TaxExemptionReason": {
+                        "en": "{} and {}".format(jawacat_settings.get("vat_exempt_reason"),jawacat_settings.get("vat_zero_reason")),
+                        "ar": None
+                    }
+                }
+            }
+            z_vat_set = True
+        if tax_sub_total:
+            response["EInvoice"]["TaxTotal"][0]["TaxSubtotal"].append(tax_sub_total)
+
+    response["EInvoice"]["TaxTotal"][0]["TaxAmount"] = {
+        "currencyID": "SAR",
+        "value": t_tax or 0
+    }
+    if invoice.get("is_return"):
+        response["EInvoice"]["PaymentMeans"][0].update({
+            "PaymentMeansCode": "42",
+            "InstructionNote": {
+                    "en": invoice.get("reason") or "In case of goods or services refund",
+                    "ar": ""
+                },
+                "PayeeFinancialAccount": {
+                    "PaymentNote": {
+                    "en": "",
+                    "ar": ""
+                    }
+                }
+        })
+    if not b2c:
+        response["EInvoice"]["AccountingCustomerParty"]["Party"]["PostalAddress"] = {
+            "StreetName": {
+                "en": address.get("street_name") or "",
+                "ar": address.get("street_name_in_arabic") or "",
+            },
+            "AdditionalStreetName": {
+                "en": address.get("additional_street_name") or "",
+                "ar": address.get("additional_street_name_in_arabic") or ""
+            },
+            "BuildingNumber": {
+                "en": address.get("building_number") or "",
+                "ar": None
+            },
+            "PlotIdentification": {
+                "en": None,
+                "ar": None
+            },
+            "CityName": {
+                "en": address.get("city") or "",
+                "ar": address.get("city_in_arabic") or ""
+            },
+            "CitySubdivisionName": {
+                "en": address.get("district") or "",
+                "ar": address.get("district_in_arabic") or ""
+            },
+            "PostalZone": address.get("pincode") or "",
+            "CountrySubentity": {
+                "en": address.get("state") or "",
+                "ar": address.get("country_arabic") or ""
+            },
+            "Country": {
+                "IdentificationCode": "SA"
+            }
+        }
+    return response
+
+def send_request(api_url, payload={}, headers=None,sales_invoice=None):
+    import requests
+    import json
+    req_time = frappe.utils.get_datetime()
+    response = False
+    try:
+        response = requests.request("POST", api_url, headers=headers, data=json.dumps(payload),timeout=10)
+        res = str(json.loads(response.text))
+        if int(response.status_code) != 200:
+            frappe.log_error("Error Cleartax API {0}".format(str(response.status_code)),response.content)
+    except Exception as e:
+        frappe.db.set_value("Sales Invoice",sales_invoice, "errors", "Something wrong with Zatca Server Please retry after sometime.")
+        res=str(frappe.get_traceback())
+        
+    integeration_log = frappe.new_doc("Zatca Integration Logs")
+    integeration_log.api_url = api_url
+    integeration_log.reference_entry  = sales_invoice
+    integeration_log.request = str(payload)
+    integeration_log.time = req_time
+    integeration_log.response_time = frappe.utils.get_datetime()
+    integeration_log.response = str(res)
+    integeration_log.flags.ignore_validate = True					
+    integeration_log.save(ignore_permissions=True)
+    
+    return json.loads(response.text) if response else False
+
+def get_account_heads(jawacat_settings=[]):
+    vat_codes = frappe._dict({
+        jawacat_settings.get("vat_category_exempt"):"E",
+        jawacat_settings.get("vat_category_zero"):"Z",
+        jawacat_settings.get("vat_category_standard"):"S"
+    })
+    for row in frappe.db.get_values("Item Tax Template Detail",{"parent": ("in", [jawacat_settings.get("vat_category_exempt"),jawacat_settings.get("vat_category_zero"),jawacat_settings.get("vat_category_standard")])},fieldname=["tax_type","parent"],as_dict=True):
+        if row.get("tax_type") not in vat_codes:
+            vat_codes[row.get("tax_type")] = vat_codes.get(row.get("parent")) or ""
+
+    return vat_codes
+    
+def add_xml(invoice=None, encoded_str=None):
+    decoded_xml = b64decode(encoded_str)
+    name = frappe.generate_hash(invoice, 5)
+    filename = f"Zatca-{name}.xml".replace(os.path.sep, "__")
+    _file = frappe.get_doc({
+        "doctype": "File",
+        "file_name": filename,
+        "is_private": 0,
+        "content": decoded_xml,
+        "attached_to_doctype": "Sales Invoice",
+        "attached_to_name": invoice,
+        "attached_to_field": "zatca_xml"
+    })
+    _file.save(ignore_permissions=True)
+    # _file = save_file(filename, decoded_xml, "Sales Invoice",invoice,df="zatca_xml")
+    frappe.db.set_value("Sales Invoice",invoice, "zatca_xml", _file.file_url )
+
+    return
+
+def add_qr_code(invoice=None, base64_string=None):
+    try:
+        # base64 decodding of QR Code
+        data = b64decode(base64_string)
+        name = frappe.generate_hash(invoice, 5)
+        # making file
+
+        filename = f"ZatcaQR-{name}.png".replace(os.path.sep, "__")
+        _file = frappe.get_doc({
+            "doctype": "File",
+            "file_name": filename,
+            "is_private": 0,
+            "content": data,
+            "attached_to_doctype": "Sales Invoice",
+            "attached_to_name": invoice,
+            "attached_to_field": "qr_code"
+        })
+
+        _file.save(ignore_permissions=True)
+
+        # _file = save_file(filename, qr_image.getvalue(), "Sales Invoice",invoice,df="qr_code")
+
+        # assigning to document
+        frappe.db.set_value("Sales Invoice",invoice, "qr_code", _file.file_url)
+    except Exception as e:
+        frappe.log_error(message=str(frappe.get_traceback()),title="Error while generating QR-Code")
+
+    return
+
+def update_qr_codes_in_invoice():
+    for file in frappe.db.get_all("File",filters={"attached_to_doctype": "Sales Invoice","attached_to_field": "qr_code","creation":[">=","2023-11-28 00:00:00"]},fields=["attached_to_name","file_url"]):
+        if not  frappe.db.set_value("Sales Invoice",file.get("attached_to_name"), "qr_code"):
+            if "Zatca" in file.get("file_url"):
+                frappe.db.set_value("Sales Invoice",file.get("attached_to_name"), "qr_code", file.get("file_url"))
+        frappe.db.commit()
+
+
+def add_warnings_errors(sales_invoice=None, warnings=[], errors=[]):
+    try:
+        err_str = ""
+        wrn_str = ""
+        if errors:
+            for err in list(errors):
+                err_str += "{} {}".format(err.get("ErrorMessage")," <br> ")
+        if warnings:
+            for err in list(warnings):
+                wrn_str += "{} {}".format(err.get("ErrorMessage")," <br> ")
+
+        frappe.db.set_value("Sales Invoice",sales_invoice, "warnings", wrn_str)
+        frappe.db.set_value("Sales Invoice",sales_invoice, "errors", err_str)
+        return "{} <br> {}".format(wrn_str,err_str)
+    except Exception as e:
+        frappe.log_error(message=str(frappe.get_traceback()),title="Error while Saving Warning and Errors QR-Code")
+
+    return ""
