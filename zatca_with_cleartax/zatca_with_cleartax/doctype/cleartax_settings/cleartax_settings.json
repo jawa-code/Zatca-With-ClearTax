@@ -1,0 +1,151 @@
+{
+ "actions": [],
+ "autoname": "field:company",
+ "creation": "2024-11-24 10:15:07.684702",
+ "default_view": "List",
+ "doctype": "DocType",
+ "editable_grid": 1,
+ "engine": "InnoDB",
+ "field_order": [
+  "company",
+  "e_invoice_settings_section",
+  "e_invoice_enabled",
+  "sync_type",
+  "vat_category_exempt",
+  "vat_category_zero",
+  "vat_category_standard",
+  "column_break_5ogph",
+  "auto_sync",
+  "device_id",
+  "device_id_prod",
+  "auth_token",
+  "auth_token_prod",
+  "vat_zero_reason",
+  "vat_exempt_reason"
+ ],
+ "fields": [
+  {
+   "fieldname": "company",
+   "fieldtype": "Link",
+   "in_list_view": 1,
+   "label": "Company",
+   "no_copy": 1,
+   "options": "Company",
+   "reqd": 1,
+   "unique": 1
+  },
+  {
+   "collapsible": 1,
+   "collapsible_depends_on": "eval:doc.e_invoice_enabled",
+   "fieldname": "e_invoice_settings_section",
+   "fieldtype": "Section Break",
+   "label": "E-Invoice Settings"
+  },
+  {
+   "default": "0",
+   "fieldname": "e_invoice_enabled",
+   "fieldtype": "Check",
+   "label": "Enabled"
+  },
+  {
+   "fieldname": "sync_type",
+   "fieldtype": "Select",
+   "label": "Sync Type",
+   "options": "Sandbox\nProduction"
+  },
+  {
+   "fieldname": "vat_category_exempt",
+   "fieldtype": "Link",
+   "label": "VAT Category Exempt",
+   "options": "Item Tax Template"
+  },
+  {
+   "fieldname": "vat_category_zero",
+   "fieldtype": "Link",
+   "label": "VAT Category Zero",
+   "options": "Item Tax Template"
+  },
+  {
+   "fieldname": "vat_category_standard",
+   "fieldtype": "Link",
+   "label": "VAT Category Standard",
+   "options": "Item Tax Template"
+  },
+  {
+   "fieldname": "column_break_5ogph",
+   "fieldtype": "Column Break"
+  },
+  {
+   "default": "0",
+   "fieldname": "auto_sync",
+   "fieldtype": "Check",
+   "label": "Auto Syncing"
+  },
+  {
+   "depends_on": "eval:doc.sync_type == \"Sandbox\"",
+   "fieldname": "device_id",
+   "fieldtype": "Data",
+   "label": "Device ID"
+  },
+  {
+   "depends_on": "eval:doc.sync_type == \"Production\"",
+   "fieldname": "device_id_prod",
+   "fieldtype": "Data",
+   "label": "Device ID"
+  },
+  {
+   "depends_on": "eval:doc.sync_type == \"Sandbox\"",
+   "fieldname": "auth_token",
+   "fieldtype": "Data",
+   "label": "Auth Token"
+  },
+  {
+   "depends_on": "eval:doc.sync_type == \"Production\"",
+   "fieldname": "auth_token_prod",
+   "fieldtype": "Data",
+   "label": "Auth Token"
+  },
+  {
+   "fieldname": "vat_zero_reason",
+   "fieldtype": "Data",
+   "label": "VAT Zero (Reason)"
+  },
+  {
+   "fieldname": "vat_exempt_reason",
+   "fieldtype": "Data",
+   "label": "VAT Exempt (Reason)"
+  }
+ ],
+ "links": [],
+ "modified": "2024-11-24 15:28:13.640113",
+ "modified_by": "Administrator",
+ "module": "Zatca With Cleartax",
+ "name": "ClearTax Settings",
+ "naming_rule": "By fieldname",
+ "owner": "Administrator",
+ "permissions": [
+  {
+   "create": 1,
+   "delete": 1,
+   "email": 1,
+   "print": 1,
+   "read": 1,
+   "role": "System Manager",
+   "share": 1,
+   "write": 1
+  },
+  {
+   "email": 1,
+   "export": 1,
+   "print": 1,
+   "read": 1,
+   "report": 1,
+   "role": "All",
+   "share": 1
+  }
+ ],
+ "sort_field": "modified",
+ "sort_order": "DESC",
+ "states": [],
+ "track_changes": 1
+}
