@@ -45,7 +45,6 @@ def post_invoice(sales_invoice=None, cleartax_settings=None):
             response = send_request(api_url=api_url,headers=headers,payload=payload, sales_invoice=sales_invoice)
             if response:
                 frappe.db.set_value("Sales Invoice",sales_invoice,"e_invoice_status",response.get("InvoiceStatus"))
-
                 msg = add_warnings_errors(sales_invoice=sales_invoice, warnings=response.get("WarningList"), errors=response.get("ErrorList"))
 
                 if response.get("InvoiceStatus") in ["REPORTED","CLEARED"]:
@@ -386,7 +385,7 @@ def send_request(api_url, payload={}, headers=None,sales_invoice=None):
         response = requests.request("POST", api_url, headers=headers, data=json.dumps(payload),timeout=10)
         res = str(json.loads(response.text))
         if int(response.status_code) != 200:
-            frappe.log_error("Error Cleartax API {0}".format(str(response.status_code)),response.content)
+            frappe.log_error(title="Error Cleartax API {0}".format(str(response.status_code)),message=str(response.content))
     except Exception as e:
         frappe.db.set_value("Sales Invoice",sales_invoice, "errors", "Something wrong with Zatca Server Please retry after sometime.")
         res=str(frappe.get_traceback())
@@ -401,7 +400,7 @@ def send_request(api_url, payload={}, headers=None,sales_invoice=None):
     integeration_log.flags.ignore_validate = True					
     integeration_log.save(ignore_permissions=True)
     
-    return json.loads(response.text) if response else False
+    return json.loads(response.text) if (response or res) else False
 
 def get_account_heads(cleartax_settings=[]):
     vat_codes = frappe._dict({
