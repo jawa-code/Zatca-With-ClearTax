@@ -97,11 +97,12 @@ app_license = "MIT"
 # override_doctype_class = {
 #	"ToDo": "custom_app.overrides.CustomToDo"
 # }
-
+doctype_js = {
+	"Sales Invoice" : "public/js/sales_invoice.js",
+}
 # Document Events
 # ---------------
 # Hook on document methods and events
-
 doc_events = {
 	"Sales Invoice": {
 		"on_submit": [
