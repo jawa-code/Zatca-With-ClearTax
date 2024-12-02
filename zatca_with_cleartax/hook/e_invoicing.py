@@ -11,14 +11,14 @@ def send(invoice=None):
 
 def sync(doc,method=None):
     if frappe.db.get_value("ClearTax Settings",{"company":doc.get("company")},"auto_sync"):
-        jawacat_settings = frappe.get_doc("ClearTax Settings",{"company":doc.get("company")})
-        if not jawacat_settings.get("auto_sync"):
+        cleartax_settings = frappe.get_doc("ClearTax Settings",{"company":doc.get("company")})
+        if not cleartax_settings.get("auto_sync"):
             return
 
-        return post_invoice(sales_invoice = doc.get("name"),jawacat_settings=jawacat_settings)
+        return post_invoice(sales_invoice = doc.get("name"),cleartax_settings=cleartax_settings)
 
 
-def post_invoice(sales_invoice=None, jawacat_settings=None):
+def post_invoice(sales_invoice=None, cleartax_settings=None):
     """
     This method used to send invoice to zatca for e-invocing and saved saved response accordingly.
     """
@@ -27,21 +27,21 @@ def post_invoice(sales_invoice=None, jawacat_settings=None):
         # Ignore invoices related to musanned contracts
         try:
             doc = frappe.get_doc("Sales Invoice",sales_invoice)
-            if not jawacat_settings:
-                jawacat_settings = frappe.get_doc("ClearTax Settings",{"company":doc.get("company")})
-            if not jawacat_settings.get("e_invoice_enabled"):
+            if not cleartax_settings:
+                cleartax_settings = frappe.get_doc("ClearTax Settings",{"company":doc.get("company")})
+            if not cleartax_settings.get("e_invoice_enabled"):
                 return
             headers = {
-                'x-cleartax-auth-token': jawacat_settings.get("auth_token_prod") if jawacat_settings.get("sync_type") == "Production" else jawacat_settings.get("auth_token"),
+                'x-cleartax-auth-token': cleartax_settings.get("auth_token_prod") if cleartax_settings.get("sync_type") == "Production" else cleartax_settings.get("auth_token"),
                 'Content-Type': 'application/json'
             }
             api_url = "https://api-sandbox.cleartax.com/middle-east/ksa/einvoicing/v2/einvoices/generate"
-            if jawacat_settings.get("sync_type") == "Production":
+            if cleartax_settings.get("sync_type") == "Production":
                 api_url = "https://api.cleartax.com/middle-east/ksa/einvoicing/v2/einvoices/generate"
 
             # Return of invoice is related to musanned contracts
             headers["vat"] = frappe.db.get_value("Company",doc.get("company"),"tax_id")
-            payload = format_request(invoice=doc,jawacat_settings=jawacat_settings,vat_id=headers["vat"])
+            payload = format_request(invoice=doc,cleartax_settings=cleartax_settings,vat_id=headers["vat"])
             response = send_request(api_url=api_url,headers=headers,payload=payload, sales_invoice=sales_invoice)
             if response:
                 frappe.db.set_value("Sales Invoice",sales_invoice,"e_invoice_status",response.get("InvoiceStatus"))
@@ -61,7 +61,7 @@ def post_invoice(sales_invoice=None, jawacat_settings=None):
             frappe.throw("Error while syncing e-invoice please check error logs.")
 
 
-def format_request(invoice, jawacat_settings=None,vat_id=None):
+def format_request(invoice, cleartax_settings=None,vat_id=None):
     customer_details = frappe.db.get_value("Customer",invoice.get("customer"),["cr","tax_id","customer_type"],as_dict=True)
     company_details = frappe.db.get_value("Company",invoice.get("company"),["company_name_in_arabic","crn"],as_dict=True)
     address = frappe._dict({})
@@ -71,11 +71,11 @@ def format_request(invoice, jawacat_settings=None,vat_id=None):
     if invoice.get("company_address"):
         company_address = frappe.get_doc("Address",invoice.get("company_address"))
 
-    vat_codes = get_account_heads(jawacat_settings)
+    vat_codes = get_account_heads(cleartax_settings)
     b2c = True if customer_details.get("customer_type") == "Individual" else False
     response = frappe._dict(
         {
-            "DeviceId": jawacat_settings.get("device_id_prod") if jawacat_settings.get("sync_type") == "Production" else jawacat_settings.get("device_id"),
+            "DeviceId": cleartax_settings.get("device_id_prod") if cleartax_settings.get("sync_type") == "Production" else cleartax_settings.get("device_id"),
             "EInvoice": {
                 "ProfileID": "reporting:1.0",
                 "ID": { 
@@ -313,7 +313,7 @@ def format_request(invoice, jawacat_settings=None,vat_id=None):
                     },
                     "TaxExemptionReasonCode": "VATEX-SA-OOS",
                     "TaxExemptionReason": {
-                        "en": "{} and {}".format(jawacat_settings.get("vat_exempt_reason"),jawacat_settings.get("vat_zero_reason")),
+                        "en": "{} and {}".format(cleartax_settings.get("vat_exempt_reason"),cleartax_settings.get("vat_zero_reason")),
                         "ar": None
                     }
                 }
@@ -403,17 +403,27 @@ def send_request(api_url, payload={}, headers=None,sales_invoice=None):
     
     return json.loads(response.text) if response else False
 
-def get_account_heads(jawacat_settings=[]):
+def get_account_heads(cleartax_settings=[]):
     vat_codes = frappe._dict({
-        jawacat_settings.get("vat_category_exempt"):"E",
-        jawacat_settings.get("vat_category_zero"):"Z",
-        jawacat_settings.get("vat_category_standard"):"S"
+        cleartax_settings.get("vat_category_exempt"):"E",
+        cleartax_settings.get("vat_category_zero"):"Z",
+        cleartax_settings.get("vat_category_standard"):"S"
     })
-    for row in frappe.db.get_values("Item Tax Template Detail",{"parent": ("in", [jawacat_settings.get("vat_category_exempt"),jawacat_settings.get("vat_category_zero"),jawacat_settings.get("vat_category_standard")])},fieldname=["tax_type","parent"],as_dict=True):
+    for row in frappe.db.get_values("Item Tax Template Detail",{"parent": ("in", [cleartax_settings.get("vat_category_exempt"),cleartax_settings.get("vat_category_zero"),cleartax_settings.get("vat_category_standard")])},fieldname=["tax_type","parent"],as_dict=True):
         if row.get("tax_type") not in vat_codes:
             vat_codes[row.get("tax_type")] = vat_codes.get(row.get("parent")) or ""
 
     return vat_codes
+
+def get_tax_categories(cleartax_settings=[]):
+    vat_codes = frappe._dict({})
+    # for row in frappe.db.sql(""" SELECT  """)
+    # for row in frappe.db.get_values("Item Tax Template Detail",{"parent": ("in", [cleartax_settings.get("vat_category_exempt"),cleartax_settings.get("vat_category_zero"),cleartax_settings.get("vat_category_standard")])},fieldname=["tax_type","parent"],as_dict=True):
+    #     if row.get("tax_type") not in vat_codes:
+    #         vat_codes[row.get("tax_type")] = vat_codes.get(row.get("parent")) or ""
+
+    return vat_codes
+
     
 def add_xml(invoice=None, encoded_str=None):
     decoded_xml = b64decode(encoded_str)
