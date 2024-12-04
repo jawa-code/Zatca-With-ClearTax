@@ -108,6 +108,11 @@ doc_events = {
 		"on_submit": [
 			"zatca_with_cleartax.hook.e_invoicing.sync",
 		],
+    },
+	"Address": {
+		"before_save": [
+			"zatca_with_cleartax.hook.address.before_save",
+		],
     }
 }
 
