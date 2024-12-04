@@ -29,9 +29,9 @@ def before_save(doc,method=None):
         if doc.get("pincode"):
             doc.address_line2 += ",{}".format(str(doc.get("pincode")))
         if doc.get("additional_no"):
-            doc.address_line1 += ",{}".format(str(doc.get("additional_no")))
+            doc.address_line1 += "-{}".format(str(doc.get("additional_no")))
         if doc.get("additional_no"):
-            doc.address_line2 += " {}".format(str(doc.get("additional_no")))
+            doc.address_line2 += "-{}".format(str(doc.get("additional_no")))
         if doc.get("country"):
             doc.address_line1 += ", {}".format(str(doc.get("country")))
         if doc.get("country_arabic"):
