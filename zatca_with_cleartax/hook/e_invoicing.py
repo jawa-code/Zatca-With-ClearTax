@@ -94,7 +94,7 @@ def format_request(invoice, cleartax_settings=None,vat_id=None):
                     "ActualDeliveryDate": frappe.utils.format_date(invoice.get("due_date"),"yyyy-mm-dd")
                 }
                 ],
-                "BillingReference": [{"InvoiceDocumentReference": {"ID": {"ar": None, "en": row.get("reference_name")}}} for row in invoice.get("outstanding")] if invoice.get("is_return") else None ,
+                "BillingReference": [{"InvoiceDocumentReference": {"ID": {"ar": None, "en": invoice.get("return_against")}}}] if invoice.get("is_return") else None ,
                 "OrderReference": { 
                     "ID": {
                         "ar": invoice.get("name") or invoice.get("name") or None,
