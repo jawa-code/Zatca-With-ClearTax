@@ -371,7 +371,7 @@ def format_request(invoice, cleartax_settings=None,vat_id=None):
                 "ar": address.get("country_arabic") or ""
             },
             "Country": {
-                "IdentificationCode": "SA"
+                "IdentificationCode": str(frappe.db.get_value("Country",address.get("country"),"code")).upper() if address.get("country") else "SA"
             }
         }
     return response
