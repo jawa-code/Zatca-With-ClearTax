@@ -166,7 +166,7 @@ def format_request(invoice, cleartax_settings=None,vat_id=None):
                             }
                         },
                         "PartyTaxScheme": {
-                            "CompanyID": customer_details.get("tax_id") if not b2c else  None,
+                            "CompanyID": customer_details.get("tax_id") if not b2c and address.get("country") == "Saudi Arabia" else  None,
                             "TaxScheme": {
                                 "ID": "VAT"
                             }
@@ -174,7 +174,7 @@ def format_request(invoice, cleartax_settings=None,vat_id=None):
                         "PartyIdentification": {
                             "ID": {
                                 "schemeID": "CRN",
-                                "value": customer_details.get("cr") if not b2c else None
+                                "value": customer_details.get("cr") if not b2c and address.get("country") == "Saudi Arabia" else None
                             }
                         },
                         "PostalAddress":None
