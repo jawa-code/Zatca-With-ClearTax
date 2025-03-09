@@ -70,6 +70,10 @@ def format_request(invoice, cleartax_settings=None,vat_id=None):
     if invoice.get("company_address"):
         company_address = frappe.get_doc("Address",invoice.get("company_address"))
 
+    branch_crn = ""
+    if invoice.get("branch"):
+        branch_crn = frappe.db.get_value("Branch",str(invoice.get("branch")),"cr_number")
+
     vat_codes = get_account_heads(cleartax_settings)
     b2c = True if customer_details.get("customer_type") == "Individual" else False
     response = frappe._dict(
@@ -118,7 +122,7 @@ def format_request(invoice, cleartax_settings=None,vat_id=None):
                         "PartyIdentification": {
                             "ID": {
                                 "schemeID": "CRN",
-                                "value": company_details.get("crn") or ""
+                                "value": branch_crn or company_details.get("crn") or ""
                             }
                         },
                         "PostalAddress": {
