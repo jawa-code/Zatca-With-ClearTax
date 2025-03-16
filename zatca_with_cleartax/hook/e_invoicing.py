@@ -281,7 +281,7 @@ def format_request(invoice, cleartax_settings=None,vat_id=None):
     for tax in invoice.get("taxes"):
         tax_amount = abs(tax.get("base_tax_amount_after_discount_amount"))
         if invoice.get("e_invoice_status") == "FAILED":
-            tax_amount = "{:.2f}".format(abs(tax.get("tax_amount_after_discount_amount")))
+            tax_amount = frappe.utils.flt("{:.2f}".format(abs(tax.get("tax_amount_after_discount_amount"))))
         t_tax += tax_amount
         tax_sub_total = frappe._dict({})
         if not z_vat_set or str(vat_codes.get(tax.get("account_head"))) == "S":
