@@ -281,7 +281,10 @@ def format_request(invoice, cleartax_settings=None,vat_id=None):
     if invoice.get("taxes"):
         response["EInvoice"]["TaxTotal"] = [frappe._dict({"TaxSubtotal":[],"TaxAmount":{}})]
     for tax in invoice.get("taxes"):
-        t_tax += abs(tax.get("base_tax_amount_after_discount_amount"))
+        tax_amount = abs(tax.get("base_tax_amount_after_discount_amount"))
+        if invoice.get("e_invoice_status") == "FAILED":
+            tax_amount = frappe.utils.flt(("%.3f" % abs(tax.get("tax_amount_after_discount_amount")))[:-1])
+        t_tax += tax_amount
         tax_sub_total = frappe._dict({})
         if not z_vat_set or str(vat_codes.get(tax.get("account_head"))) == "S":
             tax_sub_total = frappe._dict({
@@ -293,7 +296,7 @@ def format_request(invoice, cleartax_settings=None,vat_id=None):
                 },
                 "TaxAmount": {
                     "currencyID": "SAR",
-                    "value": abs(tax.get("base_tax_amount_after_discount_amount"))
+                    "value": tax_amount
                 },
                 "TaxableAmount": {
                     "currencyID": "SAR",
