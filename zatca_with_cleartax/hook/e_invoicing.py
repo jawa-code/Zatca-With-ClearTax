@@ -333,8 +333,8 @@ def format_request(invoice, cleartax_settings=None,vat_id=None):
     }
 
     if invoice.get("e_invoice_status") == "FAILED" and grand_total != (abs(invoice.get("grand_total")) + abs(invoice.get("rounding_adjustment"))):
-        response["EInvoice"]["TaxInclusiveAmount"]["value"] = grand_total
-        response["EInvoice"]["PayableAmount"]["value"] = grand_total
+        response["EInvoice"]["LegalMonetaryTotal"]["TaxInclusiveAmount"]["value"] = grand_total
+        response["EInvoice"]["LegalMonetaryTotal"]["PayableAmount"]["value"] = grand_total
 
     if invoice.get("is_return"):
         response["EInvoice"]["PaymentMeans"][0].update({
