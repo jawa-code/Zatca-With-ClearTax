@@ -283,6 +283,9 @@ def format_request(invoice, cleartax_settings=None,vat_id=None):
         frappe.log_error(title="E-Invoice Status {0}".format(str(invoice.get("e_invoice_status"))),message="{} {} {}".format(tax.get("base_tax_amount_after_discount_amount"),tax.get("tax_amount_after_discount_amount"),"Yes" if invoice.get("e_invoice_status") == "FAILED" else "No"))        
         if invoice.get("e_invoice_status") == "FAILED":
             tax_amount = frappe.utils.flt("{:.2f}".format(abs(tax.get("tax_amount_after_discount_amount"))))
+            tax_amount2 = float("{:.2f}".format(abs(tax.get("tax_amount_after_discount_amount"))))
+            frappe.log_error(title="Inner Condition".format(),message="{} {} {}".format(tax_amount, tax_amount2,tax.get("tax_amount_after_discount_amount")))        
+
         t_tax += tax_amount
         tax_sub_total = frappe._dict({})
         if not z_vat_set or str(vat_codes.get(tax.get("account_head"))) == "S":
