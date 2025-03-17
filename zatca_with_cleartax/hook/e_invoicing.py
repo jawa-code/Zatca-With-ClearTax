@@ -4,7 +4,7 @@ from base64 import b64encode,b64decode
 import frappe
 from pyqrcode import create as qr_create
 from frappe.utils.file_manager import save_file
-
+from frappe.utils import flt
 @frappe.whitelist()
 def send(invoice=None):
     return post_invoice(sales_invoice = invoice)
@@ -76,6 +76,7 @@ def format_request(invoice, cleartax_settings=None,vat_id=None):
 
     vat_codes = get_account_heads(cleartax_settings)
     b2c = True if customer_details.get("customer_type") == "Individual" else False
+    grand_total = flt(0)
     response = frappe._dict(
         {
             "DeviceId": cleartax_settings.get("device_id_prod") if cleartax_settings.get("sync_type") == "Production" else cleartax_settings.get("device_id"),
@@ -269,6 +270,7 @@ def format_request(invoice, cleartax_settings=None,vat_id=None):
                 }
             }
         }))
+        grand_total += abs(item.get("total_amount"))
         if abs(item.get("tax_amount")) > 0:
             s_vat_amount += abs(item.get("net_amount"))
         else:
@@ -279,10 +281,7 @@ def format_request(invoice, cleartax_settings=None,vat_id=None):
     if invoice.get("taxes"):
         response["EInvoice"]["TaxTotal"] = [frappe._dict({"TaxSubtotal":[],"TaxAmount":{}})]
     for tax in invoice.get("taxes"):
-        tax_amount = abs(tax.get("base_tax_amount_after_discount_amount"))
-        if invoice.get("e_invoice_status") == "FAILED":
-            tax_amount = frappe.utils.flt(("%.3f" % abs(tax.get("tax_amount_after_discount_amount")))[:-1])
-        t_tax += tax_amount
+        t_tax += abs(tax.get("base_tax_amount_after_discount_amount"))
         tax_sub_total = frappe._dict({})
         if not z_vat_set or str(vat_codes.get(tax.get("account_head"))) == "S":
             tax_sub_total = frappe._dict({
@@ -294,7 +293,7 @@ def format_request(invoice, cleartax_settings=None,vat_id=None):
                 },
                 "TaxAmount": {
                     "currencyID": "SAR",
-                    "value": tax_amount
+                    "value": abs(tax.get("base_tax_amount_after_discount_amount"))
                 },
                 "TaxableAmount": {
                     "currencyID": "SAR",
@@ -332,6 +331,11 @@ def format_request(invoice, cleartax_settings=None,vat_id=None):
         "currencyID": "SAR",
         "value": t_tax or 0
     }
+
+    if invoice.get("e_invoice_status") == "FAILED" and grand_total != (abs(invoice.get("grand_total")) + abs(invoice.get("rounding_adjustment"))):
+        response["EInvoice"]["TaxInclusiveAmount"]["value"] = grand_total
+        response["EInvoice"]["PayableAmount"]["value"] = grand_total
+
     if invoice.get("is_return"):
         response["EInvoice"]["PaymentMeans"][0].update({
             "PaymentMeansCode": "42",
