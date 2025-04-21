@@ -202,11 +202,11 @@ def format_request(invoice, cleartax_settings=None,vat_id=None):
                     },
                     "TaxInclusiveAmount": {
                         "currencyID": "SAR",
-                        "value": abs(invoice.get("grand_total")) + abs(invoice.get("rounding_adjustment"))
+                        "value": abs(invoice.get("grand_total")) + abs(invoice.get("rounding_adjustment")) + invoice.get("zatca_rounding_adjustment",0)
                     },
                     "PayableAmount": {
                         "currencyID": "SAR",
-                        "value": abs(invoice.get("grand_total")) + abs(invoice.get("rounding_adjustment"))
+                        "value": abs(invoice.get("grand_total")) + abs(invoice.get("rounding_adjustment")) + invoice.get("zatca_rounding_adjustment",0)
                     }
                 },
                 "PaymentMeans": [{
@@ -246,7 +246,7 @@ def format_request(invoice, cleartax_settings=None,vat_id=None):
                 "ChargeIndicator": "false",
                 "Amount": {
                     "currencyID": "SAR",
-                    "value": round(abs(item.get("amount")) - abs(item.get("net_amount")),2)
+                    "value": round(abs(item.get("amount")) - abs(item.get("net_amount")),2) + item.get("zatca_rounding_adjustment",0)
                 },
                 "AllowanceChargeReason": {
                     "ar": "خصم",
@@ -261,11 +261,11 @@ def format_request(invoice, cleartax_settings=None,vat_id=None):
             "TaxTotal": {
                 "TaxAmount": {
                     "currencyID": "SAR",
-                    "value": abs(item.get("tax_amount"))
+                    "value": abs(item.get("tax_amount")) + item.get("zatca_rounding_adjustment",0)
                 },
                 "RoundingAmount": {
                     "currencyID": "SAR",
-                    "value": abs(item.get("total_amount"))
+                    "value": abs(item.get("total_amount")) + item.get("zatca_rounding_adjustment",0)
 
                 }
             }
@@ -283,7 +283,7 @@ def format_request(invoice, cleartax_settings=None,vat_id=None):
     for tax in invoice.get("taxes"):
         tax_amount = abs(tax.get("base_tax_amount_after_discount_amount"))
         if invoice.get("e_invoice_status") == "FAILED":
-            tax_amount = frappe.utils.flt(("%.3f" % abs(tax.get("tax_amount_after_discount_amount")))[:-1])
+            tax_amount = frappe.utils.flt(("%.3f" % abs(tax.get("tax_amount_after_discount_amount")))[:-1])+tax.get("zatca_rounding_adjustment",0)
         t_tax += tax_amount
         tax_sub_total = frappe._dict({})
         if not z_vat_set or str(vat_codes.get(tax.get("account_head"))) == "S":
@@ -334,8 +334,7 @@ def format_request(invoice, cleartax_settings=None,vat_id=None):
         "currencyID": "SAR",
         "value": t_tax or 0
     }
-
-    if invoice.get("e_invoice_status") == "FAILED" and grand_total != (abs(invoice.get("grand_total")) + abs(invoice.get("rounding_adjustment"))):
+    if invoice.get("e_invoice_status") == "FAILED" and (grand_total+invoice.get("zatca_rounding_adjustment",0)) != (abs(invoice.get("grand_total")) + abs(invoice.get("rounding_adjustment")) + invoice.get("zatca_rounding_adjustment",0) ):
         response["EInvoice"]["LegalMonetaryTotal"]["TaxInclusiveAmount"]["value"] = grand_total
         response["EInvoice"]["LegalMonetaryTotal"]["PayableAmount"]["value"] = grand_total
 
