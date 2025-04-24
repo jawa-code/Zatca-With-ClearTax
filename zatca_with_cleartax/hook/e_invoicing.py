@@ -166,7 +166,7 @@ def format_request(invoice, cleartax_settings=None,vat_id=None):
                     "Party": {
                         "PartyLegalEntity": {
                             "RegistrationName": {
-                                "en": invoice.get("customer_f_name") or "",
+                                "en": invoice.get("customer_f_name") or invoice.get("customer_name") or "",
                                 "ar": invoice.get("customer_name_in_arabic") or None
                             }
                         },
