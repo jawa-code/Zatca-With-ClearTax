@@ -77,6 +77,9 @@ def format_request(invoice, cleartax_settings=None,vat_id=None):
     vat_codes = get_account_heads(cleartax_settings)
     b2c = True if customer_details.get("customer_type") == "Individual" else False
     grand_total = flt(0)
+    tax_id = customer_details.get("tax_id") if not b2c and address.get("country") == "Saudi Arabia" else  ""
+    if tax_id and not len(tax_id) == 15:
+        tax_id = ""
     response = frappe._dict(
         {
             "DeviceId": cleartax_settings.get("device_id_prod") if cleartax_settings.get("sync_type") == "Production" else cleartax_settings.get("device_id"),
@@ -171,7 +174,7 @@ def format_request(invoice, cleartax_settings=None,vat_id=None):
                             }
                         },
                         "PartyTaxScheme": {
-                            "CompanyID": customer_details.get("tax_id") if not b2c and address.get("country") == "Saudi Arabia" else  None,
+                            "CompanyID": tax_id,
                             "TaxScheme": {
                                 "ID": "VAT"
                             }
@@ -215,6 +218,9 @@ def format_request(invoice, cleartax_settings=None,vat_id=None):
             },
             "CustomFields": None
         })
+    # if not b2c and address.get("country") == "Saudi Arabia" and not len(customer_details.get("tax_id")) == 15:
+    #     response["EInvoice"]["AccountingCustomerParty"]["Party"].pop('PartyTaxScheme', None)
+
     z_vat_amount = 0
     s_vat_amount = 0
     for item in invoice.get("items"):
