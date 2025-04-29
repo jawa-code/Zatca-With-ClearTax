@@ -347,8 +347,8 @@ def format_request(invoice, cleartax_settings=None,vat_id=None):
         "currencyID": "SAR",
         "value": flt(s_tax_amount) or 0
     }
-    response["EInvoice"]["LegalMonetaryTotal"]["TaxInclusiveAmount"]["value"] = abs(invoice.get("net_total")) + abs(flt(s_tax_amount))
-    response["EInvoice"]["LegalMonetaryTotal"]["PayableAmount"]["value"] = abs(invoice.get("net_total")) + abs(flt(s_tax_amount))
+    response["EInvoice"]["LegalMonetaryTotal"]["TaxInclusiveAmount"]["value"] = flt(abs(invoice.get("net_total"))) + flt(s_tax_amount)
+    response["EInvoice"]["LegalMonetaryTotal"]["PayableAmount"]["value"] = flt(abs(invoice.get("net_total"))) + flt(s_tax_amount)
 
     if invoice.get("is_return"):
         response["EInvoice"]["PaymentMeans"][0].update({
