@@ -5,6 +5,8 @@ import frappe
 from pyqrcode import create as qr_create
 from frappe.utils.file_manager import save_file
 from frappe.utils import flt
+from decimal import Decimal, ROUND_HALF_UP
+
 @frappe.whitelist()
 def send(invoice=None):
     return post_invoice(sales_invoice = invoice)
@@ -205,11 +207,11 @@ def format_request(invoice, cleartax_settings=None,vat_id=None):
                     },
                     "TaxInclusiveAmount": {
                         "currencyID": "SAR",
-                        "value": abs(invoice.get("grand_total")) + abs(invoice.get("rounding_adjustment")) + invoice.get("zatca_rounding_adjustment",0)
+                        "value": abs(invoice.get("grand_total")) + abs(invoice.get("rounding_adjustment"))
                     },
                     "PayableAmount": {
                         "currencyID": "SAR",
-                        "value": abs(invoice.get("grand_total")) + abs(invoice.get("rounding_adjustment")) + invoice.get("zatca_rounding_adjustment",0)
+                        "value": abs(invoice.get("grand_total")) + abs(invoice.get("rounding_adjustment")) 
                     }
                 },
                 "PaymentMeans": [{
@@ -221,9 +223,18 @@ def format_request(invoice, cleartax_settings=None,vat_id=None):
     # if not b2c and address.get("country") == "Saudi Arabia" and not len(customer_details.get("tax_id")) == 15:
     #     response["EInvoice"]["AccountingCustomerParty"]["Party"].pop('PartyTaxScheme', None)
 
-    z_vat_amount = 0
-    s_vat_amount = 0
+    z_taxable_amount = 0
+    s_taxable_amount = 0
+    s_tax_amount = Decimal("0.00")
     for item in invoice.get("items"):
+        tax_amount = Decimal(abs(item.get("amount",0)) * abs(item.get("tax_rate",0)) / 100).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+
+        rounding_adjustment = 0
+        if abs(flt(item.get("amount",0))) != abs(flt(tax_amount)):
+            rounding_adjustment = flt(tax_amount) - flt(item.get("amount",0))
+        if item.get("zatca_rounding_adjustment"):
+            rounding_adjustment = item.get("zatca_rounding_adjustment")
+
         response["EInvoice"]["InvoiceLine"].append(frappe._dict({
             "ID": item.get("idx"),
             "Item": {
@@ -252,7 +263,7 @@ def format_request(invoice, cleartax_settings=None,vat_id=None):
                 "ChargeIndicator": "false",
                 "Amount": {
                     "currencyID": "SAR",
-                    "value": round(abs(item.get("amount")) - abs(item.get("net_amount")),2) + item.get("zatca_rounding_adjustment",0)
+                    "value": round(abs(item.get("amount")) - abs(item.get("net_amount")),2)
                 },
                 "AllowanceChargeReason": {
                     "ar": "خصم",
@@ -267,30 +278,27 @@ def format_request(invoice, cleartax_settings=None,vat_id=None):
             "TaxTotal": {
                 "TaxAmount": {
                     "currencyID": "SAR",
-                    "value": abs(item.get("tax_amount")) + item.get("zatca_rounding_adjustment",0)
+                    "value": flt(tax_amount)
                 },
                 "RoundingAmount": {
                     "currencyID": "SAR",
-                    "value": abs(item.get("total_amount")) + item.get("zatca_rounding_adjustment",0)
+                    "value": abs(item.get("total_amount")) + rounding_adjustment
 
                 }
             }
         }))
-        grand_total += abs(item.get("total_amount"))
+        grand_total += abs(item.get("total_amount")) + rounding_adjustment
         if abs(item.get("tax_amount")) > 0:
-            s_vat_amount += abs(item.get("net_amount"))
+            s_taxable_amount += abs(item.get("net_amount"))
+            s_tax_amount += tax_amount
         else:
-            z_vat_amount += abs(item.get("net_amount"))
+            z_taxable_amount += abs(item.get("net_amount"))
             
     t_tax = 0
     z_vat_set=False
     if invoice.get("taxes"):
         response["EInvoice"]["TaxTotal"] = [frappe._dict({"TaxSubtotal":[],"TaxAmount":{}})]
     for tax in invoice.get("taxes"):
-        tax_amount = abs(tax.get("base_tax_amount_after_discount_amount"))
-        if invoice.get("e_invoice_status") == "FAILED":
-            tax_amount = frappe.utils.flt(("%.3f" % abs(tax.get("tax_amount_after_discount_amount")))[:-1])+tax.get("zatca_rounding_adjustment",0)
-        t_tax += tax_amount
         tax_sub_total = frappe._dict({})
         if not z_vat_set or str(vat_codes.get(tax.get("account_head"))) == "S":
             tax_sub_total = frappe._dict({
@@ -302,18 +310,18 @@ def format_request(invoice, cleartax_settings=None,vat_id=None):
                 },
                 "TaxAmount": {
                     "currencyID": "SAR",
-                    "value": tax_amount
+                    "value": flt(s_tax_amount)
                 },
                 "TaxableAmount": {
                     "currencyID": "SAR",
-                    "value": s_vat_amount
+                    "value": s_taxable_amount
                 }
             })
         if str(vat_codes.get(tax.get("account_head")) or "S").replace("Z", "O").replace("E", "O") == "O" and not z_vat_set:
             tax_sub_total ={
                 "TaxableAmount": {
                     "currencyID": "SAR",
-                    "value": z_vat_amount
+                    "value": z_taxable_amount
                 },
                 "TaxAmount": {
                     "currencyID": "SAR",
@@ -338,9 +346,9 @@ def format_request(invoice, cleartax_settings=None,vat_id=None):
 
     response["EInvoice"]["TaxTotal"][0]["TaxAmount"] = {
         "currencyID": "SAR",
-        "value": t_tax or 0
+        "value": flt(s_tax_amount) or 0
     }
-    if invoice.get("e_invoice_status") == "FAILED" and (grand_total+invoice.get("zatca_rounding_adjustment",0)) != (abs(invoice.get("grand_total")) + abs(invoice.get("rounding_adjustment")) + invoice.get("zatca_rounding_adjustment",0) ):
+    if invoice.get("e_invoice_status") == "FAILED" and (grand_total) != (abs(invoice.get("grand_total")) + abs(invoice.get("rounding_adjustment"))):
         response["EInvoice"]["LegalMonetaryTotal"]["TaxInclusiveAmount"]["value"] = grand_total
         response["EInvoice"]["LegalMonetaryTotal"]["PayableAmount"]["value"] = grand_total
 
