@@ -207,11 +207,11 @@ def format_request(invoice, cleartax_settings=None,vat_id=None):
                     },
                     "TaxInclusiveAmount": {
                         "currencyID": "SAR",
-                        "value": abs(invoice.get("grand_total")) + abs(invoice.get("rounding_adjustment"))
+                        "value": abs(invoice.get("grand_total"))
                     },
                     "PayableAmount": {
                         "currencyID": "SAR",
-                        "value": abs(invoice.get("grand_total")) + abs(invoice.get("rounding_adjustment")) 
+                        "value": abs(invoice.get("grand_total"))
                     }
                 },
                 "PaymentMeans": [{
@@ -347,9 +347,8 @@ def format_request(invoice, cleartax_settings=None,vat_id=None):
         "currencyID": "SAR",
         "value": flt(s_tax_amount) or 0
     }
-    if invoice.get("e_invoice_status") == "FAILED" and (grand_total) != (abs(invoice.get("grand_total")) + abs(invoice.get("rounding_adjustment"))):
-        response["EInvoice"]["LegalMonetaryTotal"]["TaxInclusiveAmount"]["value"] = grand_total
-        response["EInvoice"]["LegalMonetaryTotal"]["PayableAmount"]["value"] = grand_total
+    response["EInvoice"]["LegalMonetaryTotal"]["TaxInclusiveAmount"]["value"] = abs(invoice.get("net_total")) + abs(flt(s_tax_amount))
+    response["EInvoice"]["LegalMonetaryTotal"]["PayableAmount"]["value"] = abs(invoice.get("net_total")) + abs(flt(s_tax_amount))
 
     if invoice.get("is_return"):
         response["EInvoice"]["PaymentMeans"][0].update({
