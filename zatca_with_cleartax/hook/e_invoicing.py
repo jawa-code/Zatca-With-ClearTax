@@ -298,7 +298,7 @@ def format_request(invoice, cleartax_settings=None,vat_id=None):
         response["EInvoice"]["TaxTotal"] = [frappe._dict({"TaxSubtotal":[],"TaxAmount":{}})]
     for tax in invoice.get("taxes"):
         tax_sub_total = frappe._dict({})
-        if not z_vat_set or str(vat_codes.get(tax.get("account_head"))) == "S":
+        if str(vat_codes.get(tax.get("account_head"))) == "S":
             s_tax_amount = Decimal(abs(s_taxable_amount) * abs(tax.get("rate",15)) / 100).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
             tax_sub_total = frappe._dict({
                 "TaxCategory": {
