@@ -33,6 +33,8 @@ def post_invoice(sales_invoice=None, cleartax_settings=None):
                 cleartax_settings = frappe.get_doc("ClearTax Settings",{"company":doc.get("company")})
             if not cleartax_settings.get("e_invoice_enabled"):
                 return
+            if doc.get("finance_book") == "Toleave Travel":
+                return
             headers = {
                 'x-cleartax-auth-token': cleartax_settings.get("auth_token_prod") if cleartax_settings.get("sync_type") == "Production" else cleartax_settings.get("auth_token"),
                 'Content-Type': 'application/json'
