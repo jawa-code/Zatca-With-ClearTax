@@ -91,7 +91,7 @@ function print_doc(docs,default_letter_head=false) {
 		if (!args) return;
 		const default_print_format = frappe.get_meta(cur_frm.doc.doctype).default_print_format;
 		frappe.call({
-			method: 'jawaerp.pdf_a3.embed_file_in_pdf',
+			method: 'zatca_with_cleartax.pdf_a3.embed_file_in_pdf',
 			args: {
 				invoice_name: cur_frm.doc.name,
 				print_format: args.print_sel ? args.print_sel : default_print_format,
