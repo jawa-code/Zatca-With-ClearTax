@@ -66,7 +66,7 @@ function print_doc(docs,default_letter_head=false) {
 				fieldtype: "Select",
 				label: __("Page Size"),
 				fieldname: "page_size",
-				// options: frappe.meta.get_print_sizes(),
+				options: frappe.meta.get_print_sizes(),
 				hidden:true,
 				default: "A4",
 			},
@@ -87,47 +87,27 @@ function print_doc(docs,default_letter_head=false) {
 		],
 	});
 
-	dialog.set_primary_action(__("Print"), (args) => {
+	dialog.set_primary_action(__("Generate PDF"), (args) => {
 		if (!args) return;
 		const default_print_format = frappe.get_meta(cur_frm.doc.doctype).default_print_format;
-		const with_letterhead = args.letter_sel == __("No Letterhead") ? 0 : 1;
-		const print_format = args.print_sel ? args.print_sel : default_print_format;
-		const json_string = JSON.stringify(docs);
-		const letterhead = args.letter_sel;
-
-		let pdf_options;
-		if (args.page_size === "Custom") {
-			if (args.page_height === 0 || args.page_width === 0) {
-				frappe.throw(__("Page height and width cannot be zero"));
+		frappe.call({
+			method: 'jawaerp.pdf_a3.embed_file_in_pdf',
+			args: {
+				invoice_name: cur_frm.doc.name,
+				print_format: args.print_sel ? args.print_sel : default_print_format,
+				letterhead: args.letter_sel,
+				language: ''
+			},
+			callback: function (r) {
+				if (r.message) {
+					const pdf_url = r.message;
+					window.open(pdf_url, '_blank');
+				} else {
+					frappe.msgprint(__('Failed to generate PDF-A3'));
+				}
 			}
-			pdf_options = JSON.stringify({
-				"page-height": args.page_height,
-				"page-width": args.page_width,
-			});
-		} else {
-			pdf_options = JSON.stringify({ "page-size": args.page_size });
-		}
-
-		const w = window.open(
-			"/api/method/frappe.utils.print_format.download_multi_pdf?" +
-				"doctype=" +
-				encodeURIComponent(cur_frm.doc.doctype) +
-				"&name=" +
-				encodeURIComponent(json_string) +
-				"&format=" +
-				encodeURIComponent(print_format) +
-				"&no_letterhead=" +
-				(with_letterhead ? "0" : "1") +
-				"&letterhead=" +
-				encodeURIComponent(letterhead) +
-				"&options=" +
-				encodeURIComponent(pdf_options)
-		);
-
-		if (!w) {
-			frappe.msgprint(__("Please enable pop-ups"));
-			return;
-		}
+		});
+		dialog.hide();
 	});
 
 	dialog.show();
