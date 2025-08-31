@@ -280,7 +280,7 @@ def format_request(invoice, cleartax_settings=None,vat_id=None):
             "TaxTotal": {
                 "TaxAmount": {
                     "currencyID": "SAR",
-                    "value": flt(tax_amount)
+                    "value": flt(tax_amount) + flt(item.get("zatca_rounding_adjustment"))
                 },
                 "RoundingAmount": {
                     "currencyID": "SAR",
