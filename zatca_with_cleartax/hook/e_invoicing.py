@@ -232,8 +232,8 @@ def format_request(invoice, cleartax_settings=None,vat_id=None):
         tax_amount = Decimal(abs(item.get("amount",0)) * abs(item.get("tax_rate",0)) / 100).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
 
         rounding_adjustment = 0
-        if abs(flt(item.get("tax_amount",0))) != abs(flt(tax_amount)):
-            rounding_adjustment = flt(tax_amount) - flt(item.get("tax_amount",0))
+        # if abs(flt(item.get("tax_amount",0))) != abs(flt(tax_amount)):
+        #     rounding_adjustment = flt(tax_amount) - flt(item.get("tax_amount",0))
         if item.get("zatca_rounding_adjustment"):
             rounding_adjustment = item.get("zatca_rounding_adjustment")
 
