@@ -209,11 +209,11 @@ def format_request(invoice, cleartax_settings=None,vat_id=None):
                     },
                     "TaxInclusiveAmount": {
                         "currencyID": "SAR",
-                        "value": abs(invoice.get("grand_total"))
+                        "value": abs(invoice.get("rounded_grand_total"))  if flt(invoice.get("rounded_grand_total"))!= flt(0) else abs(invoice.get("grand_total"))
                     },
                     "PayableAmount": {
                         "currencyID": "SAR",
-                        "value": abs(invoice.get("grand_total"))
+                        "value": abs(invoice.get("rounded_grand_total"))  if flt(invoice.get("rounded_grand_total"))!= flt(0) else abs(invoice.get("grand_total"))
                     }
                 },
                 "PaymentMeans": [{
@@ -234,8 +234,18 @@ def format_request(invoice, cleartax_settings=None,vat_id=None):
         rounding_adjustment = 0
         if abs(flt(item.get("tax_amount",0))) != abs(flt(tax_amount)):
             rounding_adjustment = flt(tax_amount) - flt(item.get("tax_amount",0))
-        if item.get("zatca_rounding_adjustment"):
-            rounding_adjustment = item.get("zatca_rounding_adjustment")
+
+        if item.get("custom_tax_amount"):
+            tax_amount = abs(item.get("custom_tax_amount")) 
+
+        net_amount = abs(item.get("net_amount"))
+        if item.get("custom_net_amount"):
+           net_amount = abs(item.get("custom_net_amount"))
+
+        total_amount = abs(item.get("total_amount")) + rounding_adjustment
+        if item.get("custom_net_amount") or item.get("custom_tax_amount"):
+            total_amount = abs(flt(tax_amount) + flt(net_amount))
+
 
         response["EInvoice"]["InvoiceLine"].append(frappe._dict({
             "ID": item.get("idx"),
@@ -275,26 +285,29 @@ def format_request(invoice, cleartax_settings=None,vat_id=None):
             }],
             "LineExtensionAmount": {
                 "currencyID": "SAR",
-                "value": abs(item.get("net_amount")) or 0
+                "value": net_amount
             },
             "TaxTotal": {
                 "TaxAmount": {
                     "currencyID": "SAR",
-                    "value": flt(tax_amount)
+                    "value":  flt(tax_amount)
                 },
                 "RoundingAmount": {
                     "currencyID": "SAR",
-                    "value": abs(item.get("total_amount")) + rounding_adjustment
+                    "value": total_amount
 
                 }
             }
         }))
-        grand_total += abs(item.get("total_amount")) + rounding_adjustment
-        if abs(item.get("tax_amount")) > 0:
-            s_taxable_amount += abs(item.get("net_amount"))
+
+        grand_total += total_amount
+
+        if abs(tax_amount) > 0:
+            s_taxable_amount += abs(net_amount)
         else:
-            z_taxable_amount += abs(item.get("net_amount"))
+            z_taxable_amount += abs(net_amount)
             
+        
     z_vat_set=False
     if invoice.get("taxes"):
         response["EInvoice"]["TaxTotal"] = [frappe._dict({"TaxSubtotal":[],"TaxAmount":{}})]
@@ -349,8 +362,8 @@ def format_request(invoice, cleartax_settings=None,vat_id=None):
         "currencyID": "SAR",
         "value": flt(s_tax_amount) or 0
     }
-    response["EInvoice"]["LegalMonetaryTotal"]["TaxInclusiveAmount"]["value"] = round(flt(abs(invoice.get("net_total")) + flt(s_tax_amount)),2)
-    response["EInvoice"]["LegalMonetaryTotal"]["PayableAmount"]["value"] = round(flt(abs(invoice.get("net_total")) + flt(s_tax_amount)),2)
+    response["EInvoice"]["LegalMonetaryTotal"]["TaxInclusiveAmount"]["value"] = abs(invoice.get("rounded_grand_total"))  if flt(invoice.get("rounded_grand_total"))!= flt(0) else round(flt(abs(invoice.get("net_total")) + flt(s_tax_amount)),2)
+    response["EInvoice"]["LegalMonetaryTotal"]["PayableAmount"]["value"] = abs(invoice.get("rounded_grand_total"))  if flt(invoice.get("rounded_grand_total"))!= flt(0) else round(flt(abs(invoice.get("net_total")) + flt(s_tax_amount)),2)
 
     if invoice.get("is_return"):
         response["EInvoice"]["PaymentMeans"][0].update({
