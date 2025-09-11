@@ -185,7 +185,7 @@ def format_request(invoice, cleartax_settings=None,vat_id=None):
                         },
                         "PartyIdentification": {
                             "ID": {
-                                "schemeID": "CRN",
+                                "schemeID": "CRN" if not b2c else "OTH",
                                 "value": customer_details.get("cr") if not b2c and address.get("country") == "Saudi Arabia" else None
                             }
                         },
